@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Valoric.Core/Valoric.Core.csproj" />
+    <Project Path="src/Valoric.Rendering/Valoric.Rendering.csproj" />
+    <Project Path="src/Valoric.Web/Valoric.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Valoric.Core.Tests/Valoric.Core.Tests.csproj" />
+  </Folder>
+</Solution>
