@@ -3,8 +3,12 @@ using Valoric.Web.Components;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+// Server (SSR) for the SEO landing page + WebAssembly for the interactive
+// workspace where the compiler runs in-browser. Both render modes behind one
+// host is exactly the hybrid the stack requires.
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .AddInteractiveWebAssemblyComponents();
 
 var app = builder.Build();
 
@@ -22,6 +26,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .AddInteractiveWebAssemblyRenderMode();
 
 app.Run();

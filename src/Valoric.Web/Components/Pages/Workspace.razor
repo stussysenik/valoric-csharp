@@ -1,0 +1,82 @@
+@page "/workspace"
+@using Valoric.Core.Compiler
+@using Valoric.Web.Rendering
+@rendermode InteractiveWebAssembly
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>Valoric — Workspace</PageTitle>
+
+<div class="workspace">
+    <div class="pane editor-pane">
+        <div class="pane-header">
+            <span>Valoric Lang</span>
+            <button class="btn-run" @onclick="RunCompile">▶ Compile &amp; render</button>
+        </div>
+        <textarea class="code-input" @bind="Source" @bind:event="oninput"
+                  spellcheck="false" placeholder="fn main { uv.x + uv.y }"></textarea>
+
+        @if (Errors.Count > 0)
+        {
+            <div class="diagnostics">
+                @foreach (var e in Errors)
+                {
+                    <div class="diag-error">⚠ @e</div>
+                }
+            </div>
+        }
+
+        <div class="wgsl-out">
+            <div class="pane-header small">WGSL output</div>
+            <pre><code>@Wgsl</code></pre>
+        </div>
+    </div>
+
+    <div class="pane canvas-pane">
+        <div class="pane-header"><span>WebGPU preview</span></div>
+        @if (!Supported)
+        {
+            <div class="unsupported">WebGPU not available in this browser.</div>
+        }
+        <canvas @ref="Canvas" width="512" height="512" class="gpu-canvas"></canvas>
+    </div>
+</div>
+
+@code {
+    private string Source = "main { uv.x + uv.y }";
+    private string Wgsl = "(click Compile)";
+    private List<string> Errors = new();
+    private bool Supported = true;
+    private ElementReference Canvas;
+    private JsWebGpu? _backend;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        // probe WebGPU support without throwing into the render tree
+        Supported = await JS.InvokeAsync<bool>("eval", "!!navigator.gpu");
+        StateHasChanged();
+        if (Supported)
+        {
+            _backend = new JsWebGpu(JS, Canvas);
+            await InvokeAsync(RunCompile);
+        }
+    }
+
+    private async Task RunCompile()
+    {
+        var result = new ValoricCompiler().Compile(Source);
+        Errors = result.Errors.ToList();
+        Wgsl = result.Wgsl ?? "(compilation failed)";
+        if (result.Ok && _backend is not null)
+        {
+            _backend.SetShader(result.Wgsl!);
+            _backend.Render();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_backend is not null) await _backend.DisposeAsync();
+    }
+}
