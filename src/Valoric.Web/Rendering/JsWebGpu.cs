@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Valoric.Core.Rendering;
 
@@ -11,7 +12,7 @@ namespace Valoric.Web.Rendering;
 public sealed class JsWebGpu : IRenderBackend, IAsyncDisposable
 {
     private readonly IJSRuntime _js;
-    private IObjectReference? _ctx;       // the object returned by create()
+    private IJSObjectReference? _ctx;       // the object returned by create()
     private readonly ElementReference _canvas;
 
     public JsWebGpu(IJSRuntime js, ElementReference canvas)
@@ -38,9 +39,9 @@ public sealed class JsWebGpu : IRenderBackend, IAsyncDisposable
     {
         if (_ctx is not null) return;
         // import() the ES module, then call its create(canvas) factory
-        var module = await _js.InvokeAsync<IObjectReference>(
+        var module = await _js.InvokeAsync<IJSObjectReference>(
             "import", "./webgpu.js");
-        _ctx = await module.InvokeAsync<IObjectReference>("create", _canvas);
+        _ctx = await module.InvokeAsync<IJSObjectReference>("create", _canvas);
         await module.DisposeAsync();
     }
 

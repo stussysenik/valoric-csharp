@@ -1,7 +1,71 @@
-﻿@page "/"
+@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Valoric — a visual language that compiles to GPU shaders</PageTitle>
 
-<h1>Hello, world!</h1>
+<meta name="description" content="Valoric is an open, visual language that compiles to WGSL and renders in real time on the GPU via WebGPU. Write once, run in the browser and on desktop." />
+<meta name="keywords" content="shader language, WGSL, WebGPU, visual programming, GPU, Valoric" />
+<meta property="og:title" content="Valoric — a visual language that compiles to GPU shaders" />
+<meta property="og:description" content="Write Valoric. Compile to WGSL. Render on the GPU via WebGPU, in the browser and on desktop." />
+<meta property="og:type" content="website" />
 
-Welcome to your new app.
+<link rel="canonical" href="https://valoric.dev/" />
+
+<div class="hero">
+    <div class="hero-inner">
+        <div class="eyebrow">open language · compiles to WGSL · renders on the GPU</div>
+        <h1>A visual language that compiles to GPU shaders.</h1>
+        <p class="lede">
+            Valoric lets you describe materials and effects in a small, typed
+            language that compiles straight to <strong>WGSL</strong>. The output
+            runs in real time on the <strong>GPU via WebGPU</strong> — in the
+            browser today, on desktop tomorrow. No engine. No black box. Just
+            code you can read and a frame you can see.
+        </p>
+        <div class="cta-row">
+            <a class="btn-primary" href="workspace">Open the workspace →</a>
+            <a class="btn-ghost" href="#how-it-works">How it works</a>
+        </div>
+    </div>
+</div>
+
+<section id="how-it-works" class="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+        <li>
+            <h3>Write</h3>
+            <p>Type Valoric in the workspace editor. A tiny language: functions,
+               lets, vectors, and a few built-ins like <code>uv</code>.</p>
+        </li>
+        <li>
+            <h3>Compile</h3>
+            <p>The compiler runs in your browser (via WebAssembly) and type-checks
+               your program, then emits <strong>WGSL</strong>.</p>
+        </li>
+        <li>
+            <h3>Render</h3>
+            <p>The WGSL hits <strong>WebGPU</strong>, which maps to Metal,
+               Vulkan, or DirectX — one shader, every GPU.</p>
+        </li>
+    </ol>
+</section>
+
+<section class="example">
+    <h2>Example</h2>
+    <pre><code>main { uv.x + uv.y }</code></pre>
+    <p>A diagonal gradient, written in one line. Edit it in the
+       <a href="workspace">workspace</a> and watch the canvas update live.</p>
+</section>
+
+<section class="principles">
+    <h2>Principles</h2>
+    <ul class="principles-list">
+        <li><strong>Honest surfaces.</strong> Empty states are designed, not banners over a broken list.</li>
+        <li><strong>One compile target.</strong> WGSL everywhere — browser and native share the same output.</li>
+        <li><strong>Minimal surface.</strong> A small language that does exactly what it says, then gets out of the way.</li>
+    </ul>
+</section>
+
+<footer class="foot">
+    <span>Valoric</span>
+    <span><a href="workspace">workspace</a></span>
+</footer>

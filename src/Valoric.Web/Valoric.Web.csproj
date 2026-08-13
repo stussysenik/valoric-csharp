@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Valoric.Core\Valoric.Core.csproj" />
     <ProjectReference Include="..\Valoric.Rendering\Valoric.Rendering.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.*" />
   </ItemGroup>
 
   <PropertyGroup>
