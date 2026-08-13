@@ -1,0 +1,25 @@
+# GitVersion config for Valoric.
+# Conventional-commit labels drive semantic versioning:
+#   feat  -> minor bump, fix -> patch, BREAKING CHANGE -> major bump.
+mode: ContinuousDeployment
+branches:
+  main:
+    tag: ''
+    increment: Patch
+    prevent-increment-of-merged-branch-version: true
+    track-merge-target: false
+    regex: ^main$
+    source-branches: []
+    tracks-release-branches: false
+    is-release-branch: false
+  feature:
+    tag: alpha
+    increment: Minor
+    regex: ^features?[/-]
+    source-branches: ['main']
+  release:
+    tag: rc
+    increment: Patch
+    regex: ^releases?[/-]
+    source-branches: ['main']
+merge-message-formats: {}
