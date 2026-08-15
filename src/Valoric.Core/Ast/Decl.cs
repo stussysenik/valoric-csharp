@@ -6,6 +6,13 @@ namespace Valoric.Core.Ast;
 /// </summary>
 public record Param(string Name, VType Type);
 
+/// <summary>
+/// A single UI property assignment, e.g. <c>width: 200</c> or
+/// <c>background: "#3b82f6"</c>. The value is stored as a raw string and
+/// interpreted by the emitter (number, color, enum, …).
+/// </summary>
+public record UiProp(string Name, string Value);
+
 public abstract record Decl
 {
     public record Func(

@@ -20,6 +20,26 @@ public abstract record Expr
 
     /// <summary>Swizzle / field access: uv.x, color.rgb -> .r .g .b .a .x .y .z .w</summary>
     public record FieldAccess(Expr Target, string Fields) : Expr;
+
+    // ── UI layout nodes ──────────────────────────────────────────────────
+    // These describe a tree of styled boxes. The WGSL emitter rejects them;
+    // the ReactHtmlEmitter lowers them to JSX-like HTML + CSS.
+
+    /// <summary>
+    /// A styled container with zero or more children. Properties are an
+    /// ordered list of key/value pairs (the parser preserves source order
+    /// so the emitter can emit them deterministically).
+    /// </summary>
+    public record Box(IReadOnlyList<UiProp> Props, IReadOnlyList<Expr> Children) : Expr;
+
+    /// <summary>A horizontal flex row: <c>row(padding: 8) { … }</c>.</summary>
+    public record Row(IReadOnlyList<UiProp> Props, IReadOnlyList<Expr> Children) : Expr;
+
+    /// <summary>A vertical flex column: <c>column(gap: 12) { … }</c>.</summary>
+    public record Column(IReadOnlyList<UiProp> Props, IReadOnlyList<Expr> Children) : Expr;
+
+    /// <summary>A leaf text node: <c>("hello", size: 16)</c>.</summary>
+    public record Text(string Content, IReadOnlyList<UiProp> Props) : Expr;
 }
 
 public enum BinOp
