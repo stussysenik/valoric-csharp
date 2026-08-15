@@ -1,0 +1,138 @@
+@page "/gallery"
+@using Valoric.Web.Models
+@using Valoric.Web.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject IProjectService Projects
+@inject NavigationManager Nav
+@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
+@implements IAsyncDisposable
+
+<PageTitle>Valoric — Gallery</PageTitle>
+
+<div class="gallery">
+    <div class="gallery-header">
+        <h1>Your shaders</h1>
+        <div class="header-actions">
+            <button class="btn-new" @onclick="OpenTemplatePicker">＋ New shader</button>
+            <a class="btn-ghost" href="/workspace">Open workspace</a>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="gallery-empty">Loading…</div>
+    }
+    else if (_projects.Count == 0)
+    {
+        <div class="gallery-empty">
+            <p>No shaders yet.</p>
+            <button class="btn-new" @onclick="OpenTemplatePicker">Create your first from a template</button>
+        </div>
+    }
+    else
+    {
+        <div class="shader-grid">
+            @foreach (var p in _projects)
+            {
+                <div class="shader-card">
+                    <pre class="shader-source"><code>@p.Source</code></pre>
+                    <div class="shader-meta">
+                        <span class="shader-name" title="@p.Name">@p.Name</span>
+                        <span class="shader-date">@FormatDate(p.Modified)</span>
+                    </div>
+                    <div class="shader-actions">
+                        <button class="btn-sm" @onclick="() => Open(p)">Open</button>
+                        <button class="btn-sm btn-danger" @onclick="() => ConfirmDelete(p)">Delete</button>
+                    </div>
+                    @if (_deleteTarget?.Id == p.Id)
+                    {
+                        <div class="delete-confirm">
+                            <span>Delete "@p.Name"?</span>
+                            <button class="btn-sm btn-danger" @onclick="() => Delete(p)">Yes, delete</button>
+                            <button class="btn-sm" @onclick="() => _deleteTarget = null">Cancel</button>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Template picker modal -->
+@if (_showTemplates)
+{
+    <div class="modal-backdrop" @onclick="() => _showTemplates = false">
+        <div class="modal" @onclick:stopPropagation>
+            <h2>Start from a template</h2>
+            <p class="modal-sub">Pick one. You can change everything after.</p>
+            <div class="template-grid">
+                @foreach (var t in Project.Templates)
+                {
+                    <button class="template-card" @onclick="() => NewFromTemplate(t)">
+                        <span class="template-name">
+                            @t.Name
+                            @if (t.Kind == "ui")
+                            {
+                                <span class="badge">UI</span>
+                            }
+                        </span>
+                        <pre><code>@t.Source</code></pre>
+                    </button>
+                }
+            </div>
+            <button class="btn-ghost" @onclick="() => _showTemplates = false">Cancel</button>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Project> _projects = new();
+    private bool _loading = true;
+    private bool _showTemplates;
+    private Project? _deleteTarget;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProjects();
+    }
+
+    private async Task LoadProjects()
+    {
+        _projects = (await Projects.GetAllAsync())
+            .OrderByDescending(p => p.Modified)
+            .ToList();
+        _loading = false;
+    }
+
+    private async void NewFromTemplate(Project template)
+    {
+        var project = new Project(
+            Id: Guid.NewGuid().ToString("N")[..8],
+            Name: template.Name,
+            Source: template.Source,
+            Created: DateTimeOffset.UtcNow,
+            Modified: DateTimeOffset.UtcNow,
+            Kind: template.Kind);
+        await Projects.SaveAsync(project);
+        _showTemplates = false;
+        Nav.NavigateTo($"/workspace/{project.Id}");
+    }
+
+    private void Open(Project p) => Nav.NavigateTo($"/workspace/{p.Id}");
+
+    private void ConfirmDelete(Project p) => _deleteTarget = p;
+
+    private async Task Delete(Project p)
+    {
+        await Projects.DeleteAsync(p.Id);
+        _deleteTarget = null;
+        await LoadProjects();
+    }
+
+    private void OpenTemplatePicker() => _showTemplates = true;
+
+    private static string FormatDate(DateTimeOffset dto) =>
+        dto == DateTimeOffset.MinValue ? "template" : $"{dto:MMM d, yyyy}";
+
+    public async ValueTask DisposeAsync() { }
+}

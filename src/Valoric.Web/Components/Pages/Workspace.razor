@@ -1,59 +1,146 @@
 @page "/workspace"
+@page "/workspace/{ProjectId}"
 @using Valoric.Core.Compiler
+@using Valoric.Web.Models
+@using Valoric.Web.Services
 @using Valoric.Web.Rendering
-@rendermode InteractiveWebAssembly
+@using Microsoft.AspNetCore.Components.Web
+@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
 @inject IJSRuntime JS
+@inject IProjectService Projects
+@inject NavigationManager Nav
 @implements IAsyncDisposable
 
 <PageTitle>Valoric — Workspace</PageTitle>
 
 <div class="workspace">
-    <div class="pane editor-pane">
-        <div class="pane-header">
-            <span>Valoric Lang</span>
-            <button class="btn-run" @onclick="RunCompile">▶ Compile &amp; render</button>
+    <!-- Project management bar -->
+    <div class="project-bar">
+        <div class="project-info">
+            <input class="project-name" @bind="_projectName" @bind:event="oninput"
+                   placeholder="Untitled shader" @onblur="RenameProject" />
+            <span class="save-status">@_saveStatus</span>
         </div>
-        <textarea class="code-input" @bind="Source" @bind:event="oninput"
-                  spellcheck="false" placeholder="fn main { uv.x + uv.y }"></textarea>
-
-        @if (Errors.Count > 0)
-        {
-            <div class="diagnostics">
-                @foreach (var e in Errors)
-                {
-                    <div class="diag-error">⚠ @e</div>
-                }
-            </div>
-        }
-
-        <div class="wgsl-out">
-            <div class="pane-header small">WGSL output</div>
-            <pre><code>@Wgsl</code></pre>
+        <div class="target-toggle" role="group" aria-label="Compile target">
+            <button class="btn-sm @(_target == CompileTarget.Shader ? "active" : "")"
+                    @onclick="() => SetTarget(CompileTarget.Shader)">Shader (WGSL)</button>
+            <button class="btn-sm @(_target == CompileTarget.UI ? "active" : "")"
+                    @onclick="() => SetTarget(CompileTarget.UI)">UI (React + HTML)</button>
+        </div>
+        <div class="project-actions">
+            <button class="btn-sm" @onclick="Save" title="Save (Ctrl+S)">💾 Save</button>
+            <button class="btn-sm" @onclick="OpenTemplatePicker" title="New shader from template">＋ New</button>
+            <button class="btn-sm" @onclick="Duplicate" title="Duplicate this shader">⎘ Duplicate</button>
+            <button class="btn-sm btn-danger" @onclick="ConfirmDelete" title="Delete this shader">🗑 Delete</button>
+            <a class="btn-sm" href="/gallery">Gallery</a>
         </div>
     </div>
 
-    <div class="pane canvas-pane">
-        <div class="pane-header"><span>WebGPU preview</span></div>
-        @if (!Supported)
-        {
-            <div class="unsupported">WebGPU not available in this browser.</div>
-        }
-        <canvas @ref="Canvas" width="512" height="512" class="gpu-canvas"></canvas>
+    @if (_showDeleteConfirm)
+    {
+        <div class="delete-banner">
+            <span>Delete "@_projectName"? This cannot be undone.</span>
+            <button class="btn-sm btn-danger" @onclick="Delete">Yes, delete</button>
+            <button class="btn-sm" @onclick="() => _showDeleteConfirm = false">Cancel</button>
+        </div>
+    }
+
+    <div class="workspace-body">
+        <div class="pane editor-pane">
+            <div class="pane-header">
+                <span>Valoric Lang</span>
+                <button class="btn-run" @onclick="RunCompile">▶ Compile &amp; render</button>
+            </div>
+            <textarea class="code-input" value="@Source" @oninput="OnInput"
+                      spellcheck="false" placeholder="main { uv.x + uv.y }"></textarea>
+
+            @if (Errors.Count > 0)
+            {
+                <div class="diagnostics">
+                    @foreach (var e in Errors)
+                    {
+                        <div class="diag-error">⚠ @e</div>
+                    }
+                </div>
+            }
+
+            <div class="wgsl-out">
+                <div class="pane-header small">@(_target == CompileTarget.Shader ? "WGSL output" : "React + HTML output")</div>
+                <pre><code>@Output</code></pre>
+            </div>
+        </div>
+
+        <div class="pane canvas-pane">
+            <div class="pane-header"><span>@(_target == CompileTarget.Shader ? "WebGPU preview" : "HTML preview")</span></div>
+            @if (_target == CompileTarget.Shader)
+            {
+                if (!Supported)
+                {
+                    <div class="unsupported">WebGPU not available in this browser.</div>
+                }
+                <canvas @ref="Canvas" width="512" height="512" class="gpu-canvas"></canvas>
+            }
+            else
+            {
+                @if (Errors.Count > 0)
+                {
+                    <div class="unsupported">Fix errors to see the HTML preview.</div>
+                }
+                else
+                {
+                    <div class="html-preview" @ref="_htmlPreviewRef">@((MarkupString)Output)</div>
+                }
+            }
+        </div>
     </div>
 </div>
 
+<!-- Template picker modal -->
+@if (_showTemplates)
+{
+    <div class="modal-backdrop" @onclick="() => _showTemplates = false">
+        <div class="modal" @onclick:stopPropagation>
+            <h2>Start from a template</h2>
+            <p class="modal-sub">Pick one. You can change everything after.</p>
+            <div class="template-grid">
+                @foreach (var t in Project.TemplatesFor(_target == CompileTarget.UI ? "ui" : "shader"))
+                {
+                    <button class="template-card" @onclick="() => NewFromTemplate(t)">
+                        <span class="template-name">@t.Name</span>
+                        <pre><code>@t.Source</code></pre>
+                    </button>
+                }
+            </div>
+            <button class="btn-ghost" @onclick="() => _showTemplates = false">Cancel</button>
+        </div>
+    </div>
+}
+
 @code {
-    private string Source = "main { uv.x + uv.y }";
-    private string Wgsl = "(click Compile)";
+    [Parameter] public string? ProjectId { get; set; }
+
+    private string Source = "";
+    private string _projectName = "Untitled";
+    private string _saveStatus = "";
+    private string Output = "(click Compile)";
+    private CompileTarget _target = CompileTarget.Shader;
     private List<string> Errors = new();
     private bool Supported = true;
     private ElementReference Canvas;
     private JsWebGpu? _backend;
+    private bool _showTemplates;
+    private bool _showDeleteConfirm;
+    private string? _currentProjectId;
+    private System.Timers.Timer? _autoSaveTimer;
+    private ElementReference _htmlPreviewRef;
+
+    /// <summary>Which backend the compiler targets. Drives the emitter choice
+    /// and the preview pane.</summary>
+    private enum CompileTarget { Shader, UI }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        // probe WebGPU support without throwing into the render tree
         Supported = await JS.InvokeAsync<bool>("eval", "!!navigator.gpu");
         StateHasChanged();
         if (Supported)
@@ -63,20 +150,138 @@
         }
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        // Set up auto-save timer (debounced 800ms)
+        _autoSaveTimer = new System.Timers.Timer(800);
+        _autoSaveTimer.Elapsed += async (s, e) =>
+        {
+            _autoSaveTimer!.Stop();
+            await InvokeAsync(Save);
+        };
+        _autoSaveTimer.AutoReset = false;
+
+        if (!string.IsNullOrEmpty(ProjectId))
+        {
+            var project = await Projects.GetByIdAsync(ProjectId);
+            if (project is not null)
+            {
+                Source = project.Source;
+                _projectName = project.Name;
+                _currentProjectId = project.Id;
+                _target = project.Kind == "ui" ? CompileTarget.UI : CompileTarget.Shader;
+                return;
+            }
+        }
+
+        // No project ID or not found — create from default template
+        var template = Project.Templates[0];
+        Source = template.Source;
+        _projectName = template.Name;
+        _currentProjectId = Guid.NewGuid().ToString("N")[..8];
+        await Save();
+    }
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        Source = e.Value?.ToString() ?? "";
+        OnSourceChanged();
+    }
+
+    private void OnSourceChanged()
+    {
+        // Restart auto-save timer on every keystroke
+        _autoSaveTimer?.Stop();
+        _autoSaveTimer?.Start();
+        _saveStatus = "Editing…";
+    }
+
+    private async Task Save()
+    {
+        if (_currentProjectId is null) return;
+        var project = new Project(
+            _currentProjectId,
+            _projectName,
+            Source,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            _target == CompileTarget.UI ? "ui" : "shader");
+        await Projects.SaveAsync(project);
+        _saveStatus = $"Saved {DateTimeOffset.UtcNow:HH:mm:ss}";
+    }
+
+    private async void Duplicate()
+    {
+        var copy = new Project(
+            Guid.NewGuid().ToString("N")[..8],
+            $"{_projectName} (copy)",
+            Source,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow);
+        await Projects.SaveAsync(copy);
+        Nav.NavigateTo($"/workspace/{copy.Id}");
+    }
+
+    private async void NewFromTemplate(Project template)
+    {
+        var project = new Project(
+            Guid.NewGuid().ToString("N")[..8],
+            template.Name,
+            template.Source,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            template.Kind);
+        await Projects.SaveAsync(project);
+        _showTemplates = false;
+        // If the template is a UI layout, auto-switch to the UI target.
+        if (template.Kind == "ui")
+            _target = CompileTarget.UI;
+        Nav.NavigateTo($"/workspace/{project.Id}");
+    }
+
+    private void ConfirmDelete() => _showDeleteConfirm = true;
+
+    private async Task Delete()
+    {
+        if (_currentProjectId is not null)
+            await Projects.DeleteAsync(_currentProjectId);
+        Nav.NavigateTo("/gallery");
+    }
+
+    private async void RenameProject()
+    {
+        if (string.IsNullOrWhiteSpace(_projectName))
+            _projectName = "Untitled";
+        await Save();
+    }
+
+    private void OpenTemplatePicker() => _showTemplates = true;
+
+    private void SetTarget(CompileTarget target)
+    {
+        _target = target;
+        _ = RunCompile();
+    }
+
     private async Task RunCompile()
     {
-        var result = new ValoricCompiler().Compile(Source);
+        var emitter = _target == CompileTarget.UI
+            ? (IEmitter)ReactHtmlEmitter.Instance
+            : WgslEmitter.Instance;
+        var result = new ValoricCompiler(emitter).Compile(Source);
         Errors = result.Errors.ToList();
-        Wgsl = result.Wgsl ?? "(compilation failed)";
-        if (result.Ok && _backend is not null)
+        Output = result.Output ?? "(compilation failed)";
+        if (result.Ok && _target == CompileTarget.Shader && _backend is not null)
         {
-            _backend.SetShader(result.Wgsl!);
+            _backend.SetShader(result.Output!);
             _backend.Render();
         }
+        await Save();
     }
 
     public async ValueTask DisposeAsync()
     {
         if (_backend is not null) await _backend.DisposeAsync();
+        _autoSaveTimer?.Dispose();
     }
 }
