@@ -14,6 +14,8 @@ public static class Lexer
         // (the shader's UV coordinate), bound in TypeCheck's mainEnv.
         "let", "fn", "main",
         "vec2", "vec3", "vec4", "float",
+        // UI layout keywords
+        "box", "row", "column", "text",
     };
 
     public static IReadOnlyList<Token> Scan(ReadOnlySpan<char> source)
@@ -57,6 +59,21 @@ public static class Lexer
                 while (pos < source.Length && (char.IsLetterOrDigit(source[pos]) || source[pos] == '_')) pos++;
                 string lex = source[start..pos].ToString();
                 Add(Keywords.Contains(lex) ? TokenType.Keyword : TokenType.Identifier, lex);
+                col += pos - start;
+                continue;
+            }
+
+            // string literals: "…" (no escape handling yet — keep it tiny)
+            if (c == '"')
+            {
+                int start = pos + 1;
+                pos++;
+                while (pos < source.Length && source[pos] != '"') pos++;
+                if (pos >= source.Length)
+                    throw new LexException("Unterminated string literal", line, col);
+                string lex = source[start..pos].ToString();
+                pos++; // consume closing quote
+                Add(TokenType.String, lex);
                 col += pos - start;
                 continue;
             }

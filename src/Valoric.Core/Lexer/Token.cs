@@ -2,7 +2,7 @@ namespace Valoric.Core.Lexing;
 
 public enum TokenType
 {
-    Number, Identifier, Keyword, Symbol, Eof,
+    Number, String, Identifier, Keyword, Symbol, Eof,
 }
 
 public readonly record struct Token(

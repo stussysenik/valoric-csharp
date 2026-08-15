@@ -206,11 +206,113 @@ public static class Parser
             p.Expect(TokenType.Symbol, ")");
             return e;
         }
+
+        // ── UI layout nodes ──────────────────────────────────────────────
+        // box/row/column become <div> trees; text becomes a leaf. These are
+        // valid atoms so they nest inside let-bindings and function bodies.
+        if (p.Check(TokenType.Keyword, "box"))
+            return p.ParseUiContainer("box");
+        if (p.Check(TokenType.Keyword, "row"))
+            return p.ParseUiContainer("row");
+        if (p.Check(TokenType.Keyword, "column"))
+            return p.ParseUiContainer("column");
+        if (p.Check(TokenType.Keyword, "text"))
+            return p.ParseText();
+
+        // Vector constructors: vec2(x, y), vec3(x, y, z), vec4(x, y, z, w)
+        if (p.Peek.Type == TokenType.Keyword && p.Peek.Lexeme is "vec2" or "vec3" or "vec4")
+        {
+            var name = p.Advance().Lexeme;
+            p.Expect(TokenType.Symbol, "(");
+            var args = new List<Expr>();
+            if (!p.Check(TokenType.Symbol, ")"))
+            {
+                args.Add(p.ParseAdd());
+                while (p.Match(",")) args.Add(p.ParseAdd());
+            }
+            p.Expect(TokenType.Symbol, ")");
+            return new Expr.FnCall(name, args);
+        }
         if (p.Check(TokenType.Number))
             return new Expr.Number(double.Parse(p.Advance().Lexeme));
         if (p.Check(TokenType.Identifier))
             return new Expr.Variable(p.Advance().Lexeme);
         throw new ParseException($"Unexpected token '{p.Peek.Lexeme}'", p.Peek);
+    }
+
+    // ---- UI layout parsing ----
+
+    /// <summary>
+    /// Parses <c>box(props) { children }</c>, <c>row(props) { children }</c>,
+    /// or <c>column(props) { children }</c>. Children are full expressions
+    /// so UI nodes nest arbitrarily deep.
+    /// </summary>
+    private static Expr ParseUiContainer(this ParserState p, string kind)
+    {
+        p.Advance(); // consume the keyword
+        p.Expect(TokenType.Symbol, "(");
+        var props = p.Check(TokenType.Symbol, ")")
+            ? new List<UiProp>()
+            : p.ParseUiProps();
+        p.Expect(TokenType.Symbol, ")");
+        p.Expect(TokenType.Symbol, "{");
+        var children = new List<Expr>();
+        while (!p.Check(TokenType.Symbol, "}") && !p.IsEof)
+            children.Add(p.ParseExpr());
+        p.Expect(TokenType.Symbol, "}");
+        return kind switch
+        {
+            "box" => new Expr.Box(props, children),
+            "row" => new Expr.Row(props, children),
+            "column" => new Expr.Column(props, children),
+            _ => throw new ParseException($"Unknown UI container '{kind}'", p.Prev),
+        };
+    }
+
+    /// <summary>Parses <c>text("content", prop: value, …)</c>.</summary>
+    private static Expr ParseText(this ParserState p)
+    {
+        p.Advance(); // consume 'text'
+        p.Expect(TokenType.Symbol, "(");
+        var content = p.Expect(TokenType.String).Lexeme;
+        var props = new List<UiProp>();
+        if (p.Match(","))
+            props = p.ParseUiProps();
+        p.Expect(TokenType.Symbol, ")");
+        return new Expr.Text(content, props);
+    }
+
+    /// <summary>Parses an optional comma-separated list of <c>name: value</c> properties.</summary>
+    private static List<UiProp> ParseUiProps(this ParserState p)
+    {
+        var props = new List<UiProp> { p.ParseProp() };
+        while (p.Match(","))
+            props.Add(p.ParseProp());
+        return props;
+    }
+
+    private static UiProp ParseProp(this ParserState p)
+    {
+        var name = p.Expect(TokenType.Identifier).Lexeme;
+        p.Expect(TokenType.Symbol, ":");
+        var value = p.ParsePropValue();
+        return new UiProp(name, value);
+    }
+
+    /// <summary>
+    /// A property value is a number, a string literal, or a bare identifier
+    /// (e.g. <c>width: 200</c>, <c>color: "#3b82f6"</c>, <c>align: center</c>).
+    /// </summary>
+    private static string ParsePropValue(this ParserState p)
+    {
+        if (p.Check(TokenType.Number))
+            return p.Advance().Lexeme;
+        if (p.Check(TokenType.String))
+            return p.Advance().Lexeme;
+        if (p.Check(TokenType.Identifier))
+            return p.Advance().Lexeme;
+        throw new ParseException(
+            $"Expected property value but got '{p.Peek.Lexeme}'", p.Peek);
     }
 }
 
